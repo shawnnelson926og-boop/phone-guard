@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Phone Security Guard</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background-color: #121212;
+      color: #ffffff;
+      text-align: center;
+      padding: 30px 20px;
+      margin: 0;
+    }
+    .card {
+      background: #1e1e1e;
+      padding: 25px;
+      border-radius: 12px;
+      max-width: 400px;
+      margin: auto;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+    }
+    button {
+      background-color: #e53935;
+      color: white;
+      border: none;
+      padding: 15px 25px;
+      font-size: 16px;
+      font-weight: bold;
+      border-radius: 8px;
+      cursor: pointer;
+      width: 100%;
+      margin-top: 15px;
+    }
+    button.arm-btn {
+      background-color: #1976d2;
+    }
+    button.stop-btn {
+      background-color: #2e7d32;
+    }
+    input {
+      padding: 12px;
+      font-size: 18px;
+      width: 80%;
+      margin-top: 15px;
+      text-align: center;
+      border-radius: 6px;
+      border: 1px solid #444;
+      background: #2c2c2c;
+      color: white;
+    }
+    .flashing {
+      animation: flashRed 0.8s infinite;
+    }
+    @keyframes flashRed {
+      0% { background-color: #121212; }
+      50% { background-color: #8b0000; }
+      100% { background-color: #121212; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="card" id="mainCard">
+    <h2>Device Guard</h2>
+    <p id="statusText">Tap below to unlock audio & start cloud protection</p>
+    
+    <button class="arm-btn" id="armBtn" onclick="armDevice()">ACTIVATE REMOTE GUARD</button>
+
+    <div id="unlockSection" style="display:none;">
+      <p style="color: #ff8a80; font-weight: bold;">ALARM ACTIVE! ENTER PIN TO STOP:</p>
+      <input type="password" id="pinInput" placeholder="Enter 4-digit PIN" maxlength="4">
+      <button class="stop-btn" onclick="checkPin()">UNLOCK & STOP ALARM</button>
+    </div>
+  </div>
+
+  <script>
+    const DB_URL = "https://" + "phoneguard-57314-default-rtdb.europe-west1.firebasedatabase.app/"; 
+    
+    const SECRET_PIN = "1234";
+    const WARNING_MESSAGE = "Return the phone to the owner! This device is stolen and being tracked.";
+    let isAlarmRunning = false;
+    let isArmed = false;
+    let gpsInterval = null;
+    let currentSpeech = null;
+
+    function armDevice() {
+      window.speechSynthesis.cancel();
+      const initSpeech = new SpeechSynthesisUtterance("Guard activated and listening.");
+      initSpeech.volume = 1.0;
+      window.speechSynthesis.speak(initSpeech);
+
+      isArmed = true;
+      document.getElementById("armBtn").style.display = "none";
+      document.getElementById("statusText").innerText = "Status: Armed & Listening to Cloud...";
+
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(() => {});
+      }
+
+      setInterval(checkRemoteTrigger, 3000);
+    }
+
+    async function checkRemoteTrigger() {
+      if (!isArmed) return;
+      try {
+        const res = await fetch(DB_URL + "alarm.json");
+        const shouldRing = await res.json();
+        if (shouldRing === true && !isAlarmRunning) {
+          startAlarm();
+        } else if (shouldRing === false && isAlarmRunning) {
+          stopAlarmUI();
+        }
+      } catch (err) {
+        document.getElementById("statusText").innerText = "Connection error—check internet.";
+      }
+    }
+
+    function speakLoop() {
+      if (!isAlarmRunning) return;
+      
+      currentSpeech = new SpeechSynthesisUtterance(WARNING_MESSAGE);
+      currentSpeech.volume = 1.0;
+      currentSpeech.rate = 0.9;
+
+      currentSpeech.onend = function() {
+        if (isAlarmRunning) {
+          setTimeout(speakLoop, 1000);
+        }
+      };
+
+      window.speechSynthesis.speak(currentSpeech);
+    }
+
+    function sendLocationToCloud() {
+      if (!navigator.geolocation) return;
+      navigator.geolocation.getCurrentPosition(async (pos) => {
+        const coords = {
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          updated: new Date().toLocaleTimeString()
+        };
+        await fetch(DB_URL + "location.json", {
+          method: "PUT",
+          body: JSON.stringify(coords)
+        });
+      });
+    }
+
+    function startAlarm() {
+      isAlarmRunning = true;
+      document.body.classList.add("flashing");
+      document.getElementById("statusText").innerText = "ALERT: DEVICE REPORTED STOLEN";
+      document.getElementById("unlockSection").style.display = "block";
+
+      window.speechSynthesis.cancel();
+      speakLoop();
+
+      sendLocationToCloud();
+      gpsInterval = setInterval(sendLocationToCloud, 5000);
+    }
+
+    function stopAlarmUI() {
+      isAlarmRunning = false;
+      clearInterval(gpsInterval);
+      gpsInterval = null;
+      window.speechSynthesis.cancel();
+
+      document.body.classList.remove("flashing");
+      document.getElementById("statusText").innerText = "Status: Armed & Listening to Cloud...";
+      document.getElementById("unlockSection").style.display = "none";
+      document.getElementById("pinInput").value = "";
+    }
+
+    async function checkPin() {
+      const enteredPin = document.getElementById("pinInput").value;
+      if (enteredPin === SECRET_PIN) {
+        stopAlarmUI();
+        await fetch(DB_URL + "alarm.json", {
+          method: "PUT",
+          body: JSON.stringify(false)
+        });
+        alert("Alarm disarmed.");
+      } else {
+        alert("Wrong PIN! Alarm continues.");
+      }
+    }
+  </script>
+
+</body>
+</html>

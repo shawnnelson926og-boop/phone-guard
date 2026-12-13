@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Remote Theft Controller</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background-color: #121212;
+      color: #ffffff;
+      text-align: center;
+      padding: 30px 20px;
+    }
+    .card {
+      background: #1e1e1e;
+      padding: 25px;
+      border-radius: 12px;
+      max-width: 400px;
+      margin: auto;
+    }
+    button {
+      background-color: #d32f2f;
+      color: white;
+      border: none;
+      padding: 16px;
+      font-size: 16px;
+      font-weight: bold;
+      border-radius: 8px;
+      cursor: pointer;
+      width: 100%;
+      margin-top: 15px;
+    }
+    button.off-btn {
+      background-color: #455a64;
+    }
+    a {
+      color: #4fc3f7;
+      display: block;
+      margin-top: 15px;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="card">
+    <h2>Find My Phone Remote</h2>
+    <p id="status">Ready to send command</p>
+
+    <button onclick="triggerAlarm(true)">TRIGGER VOICE ALARM NOW</button>
+    <button class="off-btn" onclick="triggerAlarm(false)">STOP ALARM REMOTELY</button>
+
+    <div id="locationBox" style="margin-top: 20px;">
+      <p id="locText">Waiting for GPS location...</p>
+      <a id="mapLink" href="#" target="_blank" style="display:none;">Open Location in Google Maps</a>
+    </div>
+  </div>
+
+  <script>
+    const DB_URL = "https://" + "phoneguard-57314-default-rtdb.europe-west1.firebasedatabase.app/";
+
+    async function triggerAlarm(state) {
+      await fetch(DB_URL + "alarm.json", {
+        method: "PUT",
+        body: JSON.stringify(state)
+      });
+      document.getElementById("status").innerText = state ? "ALARM SENT TO PHONE!" : "Alarm turned off.";
+    }
+
+    setInterval(async () => {
+      try {
+        const res = await fetch(DB_URL + "location.json");
+        const loc = await res.json();
+        if (loc && loc.lat) {
+          document.getElementById("locText").innerText = `Last seen at ${loc.updated}: ${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)}`;
+          const link = document.getElementById("mapLink");
+          link.href = `https://google.com{loc.lat},${loc.lng}`;
+          link.style.display = "block";
+        }
+      } catch (e) {}
+    }, 4000);
+  </script>
+
+</body>
+</html>
